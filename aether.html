@@ -105,10 +105,10 @@ function createAether(canvas){
  const gl=canvas.getContext('webgl2',{alpha:true,antialias:true,premultipliedAlpha:false});if(!gl)throw Error('WebGL2 assente');
  const V=`#version 300 es
  precision highp float;layout(location=0) in vec3 p;layout(location=1) in vec3 n;layout(location=2) in vec3 col;layout(location=3) in vec2 mat;
- uniform vec4 view;uniform vec4 life;uniform vec2 pan;uniform float aspect;out vec3 N,P,C;out vec2 M;
+ uniform vec4 view;uniform vec4 life;uniform vec2 pan;uniform float aspect;uniform vec2 expression;out vec3 N,P,C;out vec2 M;
  vec3 rot(vec3 a){float c=cos(view.x),s=sin(view.x);a=vec3(c*a.x+s*a.z,a.y,-s*a.x+c*a.z);c=cos(view.y);s=sin(view.y);return vec3(a.x,c*a.y-s*a.z,s*a.y+c*a.z);}
  void main(){vec3 q=p;float t=life.x, m=life.y; if(mat.y>0.5&&mat.y<1.5){q.y+=sin(t*1.35+p.x*2.7)*.035;q.z+=sin(t*.9+p.y*2.)*.035;}
- if(mat.y>1.5&&mat.y<2.5){q.y+=life.z*.055*sign(p.y-.20)+life.w*.045*pow(abs(p.x)*5.,2.); } if(mat.y>2.5){float blink=pow(max(0.,cos(t*1.35)),110.); q.y=mix(q.y,.732+.045*(abs(q.x)-.12)/.275,blink*.97);}
+ if(mat.y>1.5&&mat.y<2.5){q.y+=life.z*.055*sign(p.y-.20)+expression.x*.045*pow(abs(p.x)*5.,2.); } if(mat.y>2.5){float blink=pow(max(0.,cos(t*1.35)),110.); q.y=mix(q.y,.732+.045*(abs(q.x)-.12)/.275,max(blink,expression.y*step(0.,q.x))*.97);}
  vec3 v=q-vec3(0,.15,0);vec3 orb=normalize(v+vec3(.0001))* (1.04+.10*sin(p.y*8.+p.x*5.+t));vec3 ring=vec3(1.34*normalize(vec2(v.x,v.z)+vec2(.0001)).x,v.y*.17,1.34*normalize(vec2(v.x,v.z)+vec2(.0001)).y);
  q=mix(q,orb+vec3(0,.15,0),min(m,1.));q=mix(q,ring+vec3(0,.15,0),max(0.,m-1.));q.y+=.018*sin(t*2.1);q=rot(q);N=rot(n);P=q;C=col;M=mat;
  float d=5.5-q.z;float f=2.85*view.z;gl_Position=vec4((q.x*f/aspect+pan.x*d),(q.y*f+pan.y*d),d*.9-1.,d);}
@@ -124,7 +124,7 @@ function createAether(canvas){
  const pr=gl.createProgram();gl.attachShader(pr,shader(gl.VERTEX_SHADER,V));gl.attachShader(pr,shader(gl.FRAGMENT_SHADER,F));gl.linkProgram(pr);if(!gl.getProgramParameter(pr,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(pr));
  const verts=[],indices=[];const norm=a=>{let l=Math.hypot(...a)||1;return a.map(x=>x/l)},sub=(a,b)=>a.map((x,i)=>x-b[i]),cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
  function surface(fn,U,W,color,em=0,kind=0){
-  let base=verts.length/11;for(let i=0;i<=U;i++)for(let j=0;j<=W;j++){let u=i/U,v=j/W,p=fn(u,v),n=norm(cross(sub(fn(u+.0001,v),fn(u-.0001,v)),sub(fn(u,v+.0001),fn(u,v-.0001))));verts.push(...p,...n,...color,em,kind)}
+  let base=verts.length/11;for(let i=0;i<=U;i++)for(let j=0;j<=W;j++){let u=i/U,v=j/W,p=fn(u,v),n=norm(cross(sub(fn(Math.min(1,u+.0001),v),fn(Math.max(0,u-.0001),v)),sub(fn(u,v+.0001),fn(u,v-.0001))));verts.push(...p,...n,...color,em,kind)}
   for(let i=0;i<U;i++)for(let j=0;j<W;j++){let a=base+i*(W+1)+j,b=a+W+1;indices.push(a,b,a+1,b,b+1,a+1)}
  }
  const pi=Math.PI,T=2*pi,silver=[.31,.45,.60],gold=[1,.52,.11],ice=[.19,.57,.91],dark=[.025,.045,.075];
@@ -133,7 +133,7 @@ function createAether(canvas){
  // Sculpted closed head: jaw taper, brow ridges, nose bridge, cheeks and lips.
  function front(x,y){return .47*Math.sqrt(Math.max(0,1-(x/(.55*(.89+.12*Math.tanh((y-.42)*3))))**2-((y-.62)/.73)**2))+.10*ga(x,y,0,.62,.103,.25)+.19*ga(x,y,0,.41,.13,.115)+.035*ga(x,y,0,.23,.22,.07)+.045*(ga(x,y,.30,.48,.15,.13)+ga(x,y,-.30,.48,.15,.13))-.035*(ga(x,y,.23,.73,.16,.105)+ga(x,y,-.23,.73,.16,.105))}
  surface((u,v)=>{let a=u*pi,b=v*T,y=.62+.73*Math.cos(a),x=.55*(.89+.12*Math.tanh((y-.42)*3))*Math.sin(a)*Math.cos(b),z=.47*Math.sin(a)*Math.sin(b);if(z>0)z+=Math.sign(z)*Math.min(1,z*15)*(front(x,y)-.47*Math.sqrt(Math.max(0,1-(x/(.55*(.89+.12*Math.tanh((y-.42)*3))))**2-((y-.62)/.73)**2)));return[x,y,z]},64,96,silver);
- function tube(fn,r,col,em=0,kind=0,N=60){surface((u,v)=>{let p=fn(u),d=norm(sub(fn(u+.0001),fn(u-.0001))),a=norm(cross(d,Math.abs(d[2])>.94?[0,1,0]:[0,0,1])),b=cross(d,a),q=(typeof r==='function'?r(u):r);return p.map((x,i)=>x+q*(a[i]*Math.cos(v*T)+b[i]*Math.sin(v*T)))},N,9,col,em,kind)}
+ function tube(fn,r,col,em=0,kind=0,N=60){surface((u,v)=>{let p=fn(u),d=norm(sub(fn(Math.min(1,u+.0001)),fn(Math.max(0,u-.0001)))),a=norm(cross(d,Math.abs(d[2])>.94?[0,1,0]:[0,0,1])),b=cross(d,a),q=(typeof r==='function'?r(u):r);return p.map((x,i)=>x+q*(a[i]*Math.cos(v*T)+b[i]*Math.sin(v*T)))},N,9,col,em,kind)}
  for(const s of [-1,1]){
   // inset luminous almond, above and below swept eyelids
   surface((u,v)=>{let x=s*(.10+.32*u),y=.73+.045*u+(v*2-1)*.067*Math.sin(pi*u);return[x,y,front(x,y)+.012]},32,8,dark);
@@ -160,7 +160,7 @@ function createAether(canvas){
  for(let k=0;k<3;k++){let r=1.36+k*.13; tube(u=>{let a=u*T;return[r*Math.cos(a),.33+r*Math.sin(a),-.92+.15*Math.sin(a*2+k)]},k===1?.027:.012,k===1?ice:gold,k===1?.20:.85,1,144)}
  const vao=gl.createVertexArray();gl.bindVertexArray(vao);const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(verts),gl.STATIC_DRAW);for(const [i,n,offset] of [[0,3,0],[1,3,3],[2,3,6],[3,2,9]]){gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,n,gl.FLOAT,false,44,offset*4)}
  const ib=gl.createBuffer();gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ib);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint32Array(indices),gl.STATIC_DRAW);
- const loc=Object.fromEntries(['view','life','pan','aspect'].map(n=>[n,gl.getUniformLocation(pr,n)]));
+ const loc=Object.fromEntries(['view','life','pan','aspect','expression'].map(n=>[n,gl.getUniformLocation(pr,n)]));
  const state={yaw:0,pitch:0,zoom:1,px:0,py:0,morph:0,current:0,pulse:0,frames:0,paused:false};
  let touches=new Map(),start=null, last=0;
  canvas.addEventListener('pointerdown',e=>{canvas.setPointerCapture(e.pointerId);touches.set(e.pointerId,[e.clientX,e.clientY]);start=[e.clientX,e.clientY];state.pulse=1});
@@ -170,7 +170,7 @@ function createAether(canvas){
  function frame(ms){if(state.paused)return;let w=canvas.clientWidth,h=canvas.clientHeight;if(!w||!h)return;let d=Math.min(devicePixelRatio||1,1.5,1100/Math.max(w,h));let W=Math.round(w*d),H=Math.round(h*d);if(canvas.width!==W||canvas.height!==H){canvas.width=W;canvas.height=H}
  const t=reduced.matches?0:ms*.001;state.current+=(state.morph-state.current)*.055;state.pulse*=.94;
  gl.viewport(0,0,W,H);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);gl.disable(gl.CULL_FACE);gl.useProgram(pr);gl.bindVertexArray(vao);
- let jaw=mode==='speak'?.3+.7*Math.abs(Math.sin(t*12)):0;gl.uniform4f(loc.view,state.yaw+.045*Math.sin(t*.7),state.pitch+.025*Math.sin(t),state.zoom,0);gl.uniform4f(loc.life,t,state.current,jaw,state.pulse+(mode==='listen'||mode==='test'?.5:0)+(ms<warm?.22:0));gl.uniform2f(loc.pan,state.px,state.py-.12);gl.uniform1f(loc.aspect,W/H);gl.drawElements(gl.TRIANGLES,indices.length,gl.UNSIGNED_INT,0);state.frames++;last=gl.getError();
+ let jaw=mode==='speak'?.3+.7*Math.abs(Math.sin(t*12)):0;gl.uniform4f(loc.view,state.yaw+.045*Math.sin(t*.7),state.pitch+.025*Math.sin(t),state.zoom,0);gl.uniform4f(loc.life,t,state.current,jaw,state.pulse+(mode==='listen'||mode==='test'?.5:0)+(ms<warm?.22:0));gl.uniform2f(loc.expression,ms<warm?1:0,ms<wink?1:0);gl.uniform2f(loc.pan,state.px,state.py-.12);gl.uniform1f(loc.aspect,W/H);gl.drawElements(gl.TRIANGLES,indices.length,gl.UNSIGNED_INT,0);state.frames++;last=gl.getError();
  }
  function reset(){Object.assign(state,{yaw:0,pitch:0,zoom:1,px:0,py:0,morph:0,current:0,pulse:0})}
  return {frame,state,reset,stats:()=>({vertices:verts.length/11,triangles:indices.length/3,frames:state.frames,error:last,morph:state.current,view:[state.yaw,state.pitch,state.zoom,state.px,state.py]})}
