@@ -39,6 +39,14 @@ body:has(#meet:not([hidden])){margin:0;background:#08121f}
 @media(max-width:520px){#meet{padding:0 12px 12px}#meet header{height:60px}#meet strong{font-size:17px}#meet header button{font-size:16px;padding:8px 12px}#controls{gap:7px}#controls button{padding:8px 4px;gap:5px;font-size:17px}#controls svg{width:18px}#portrait{height:clamp(185px,calc(100svh - 374px),460px)}#meet input{font-size:17px}#meet aside{font-size:13px}}
 @media(max-width:355px){#controls svg{display:none}}
 @media(orientation:landscape) and (max-height:550px){#meet{display:grid;grid-template-columns:38% 62%;grid-template-rows:50px 1fr;padding:0 12px}#meet header{grid-column:1/3;width:100%;height:50px}#portrait{height:calc(100svh - 56px);position:sticky;top:0}#meet article{align-self:center;width:100%;padding:0 6px}#controls button{font-size:16px;padding:5px;min-height:46px}#controls svg{display:none}#words{font-size:20px;margin:4px 0 8px}#composer{margin:7px 0}#meet aside,#faceState{font-size:13px}}
+#soundCheck{display:flex;align-items:center;justify-content:center;gap:12px;margin:4px auto;flex-wrap:wrap}
+#meet #testMic{min-height:44px;background:transparent;color:#a6fdee;border:1px solid #406477;font-size:16px;padding:8px 14px}
+#meet #testMic[aria-pressed=true]{color:#ffd084;border-color:#ffc884}
+#micLevel{accent-color:#74fbe0;max-width:42%;height:18px}
+#micNote{color:#ffdcac;font-size:16px;margin:4px auto;max-width:570px}
+#faceState{overflow-wrap:anywhere;max-height:5.5em;overflow:auto}
+@media(min-height:551px){#portrait{height:clamp(170px,calc(100svh - 445px),615px)}}
+@media(max-width:520px) and (min-height:551px){#portrait{height:clamp(150px,calc(100svh - 418px),460px)}}
 </style>
 <main id="meet">
 <header><strong>KAT <span>Presenza</span> <b>∞</b></strong><button id="openStudio">Studio <svg viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></button></header>
@@ -50,7 +58,9 @@ body:has(#meet:not([hidden])){margin:0;background:#08121f}
 <button id="speak" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3zm13 0q3 3 0 6m3-9q6 6 0 12"/></svg>Parla</button>
 <button id="halt"><svg viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="3" fill="currentColor"/></svg>Stop</button>
 </div>
-<p id="faceState" role="status">Tocca il volto oppure prova a dire «Sorridi».</p>
+<p id="faceState" role="status">Tocca Ascolta e di’ «Sorridi».</p>
+<div id="soundCheck"><button id="testMic" aria-pressed="false">Prova microfono</button><progress id="micLevel" hidden aria-label="Livello del microfono" max="1" value="0"></progress></div>
+<p id="micNote" role="status" hidden></p>
 <form id="composer"><input id="msg" aria-label="Messaggio per KAT" placeholder="Scrivi un messaggio…" autocomplete="off" maxlength="700"><button id="submitMsg" class="mint" aria-label="Invia messaggio"><svg viewBox="0 0 24 24"><path d="M12 20V4m-7 7 7-7 7 7"/></svg></button></form>
 <aside>Dialogo locale a comandi · Il riconoscimento vocale può usare servizi remoti del browser.</aside>
 <details><summary>Voce e dialogo</summary>
@@ -75,7 +85,7 @@ function point(e){
 }
 c.onpointerdown=e=>{drag=[e.clientX,e.clientY];c.setPointerCapture(e.pointerId);point(e)};
 c.onpointermove=e=>{if(drag||e.pointerType==='mouse')point(e)};
-c.onpointerup=e=>{if(drag&&Math.hypot(e.clientX-drag[0],e.clientY-drag[1])<10){warm=performance.now()+2200;wink=performance.now()+460;tx=ty=0;status('Eccomi! Trascina il dito per orientare il volto.')}drag=null};
+c.onpointerup=e=>{if(drag&&Math.hypot(e.clientX-drag[0],e.clientY-drag[1])<10){warm=performance.now()+2200;wink=performance.now()+460;tx=ty=0;if(!mode)status('Eccomi! Trascina il dito per orientare il volto.')}drag=null};
 c.onpointercancel=()=>{drag=null;tx=ty=0};
 function gradient(z,colors){colors.forEach((v,i)=>z.addColorStop(i/(colors.length-1),v));return z}
 const radial=(x,y,r,...cols)=>gradient(g.createRadialGradient(x,y,0,x,y,r),cols),linear=(x,y,u,v,...cols)=>gradient(g.createLinearGradient(x,y,u,v),cols);
@@ -90,7 +100,7 @@ function draw(ms){
  g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,c.width,c.height);
  g.setTransform(d*scale,0,0,d*scale,d*w*.5,d*h*.452);
  g.lineCap='round';g.lineJoin='round';
- const t=reduced.matches?0:ms*.001,listening=mode==='listen',speaking=mode==='speak';
+ const t=reduced.matches?0:ms*.001,listening=mode==='listen'||mode==='test',speaking=mode==='speak';
  if(ms>hold&&!drag)tx=ty=0;
  yaw+=((tx*.54+.075*Math.sin(t*1.14)+.04*Math.sin(t*1.75))-yaw)*.14;
  pitch+=((ty*.34+.036*Math.cos(t*1.48)+(listening?.07:0)+(speaking?.025*Math.sin(t*8):0))-pitch)*.14;
@@ -179,9 +189,9 @@ let lastFrame=0;
 function animate(ms){if(ms-lastFrame>=(mode||drag?15:31)){draw(ms);lastFrame=ms}requestAnimationFrame(animate)}
 draw(0);requestAnimationFrame(animate);
 function status(v){$('faceState').textContent=v}
-function state(v){mode=v;$('listen').setAttribute('aria-pressed',String(v==='listen'));$('speak').setAttribute('aria-pressed',String(v==='speak'))}
+function state(v){mode=v;$('listen').setAttribute('aria-pressed',String(v==='listen'||v==='pending'));$('speak').setAttribute('aria-pressed',String(v==='speak'))}
 function halt(){
- epoch++;clearTimeout(watch);state('');
+ epoch++;clearTimeout(watch);state('');releaseProbe();noteMic('');
  if(rec){const old=rec;rec=null;try{old.abort()}catch{}}
  if(utter){utter=null;try{speechSynthesis.cancel()}catch{}}
 }
@@ -226,21 +236,137 @@ function answer(txt){
  say(response)
 }
 $('composer').onsubmit=e=>{e.preventDefault();$('msg').blur();answer($('msg').value)};
-$('msg').onfocus=()=>{if(mode==='listen'){halt();status('Ascolto fermo. Scrivi qui.')}};
-$('listen').onclick=()=>{
- halt();const R=window.SpeechRecognition||window.webkitSpeechRecognition;
- if(!R){status('Ascolto assente. Scrivi o usa il microfono della tastiera.');return}
- const k=epoch;
+$('msg').onfocus=()=>{if(rec||probe){halt();status('Ascolto fermo. Scrivi qui.')}};
+let probe=null,localIT=false;
+const speechAPI=()=>window.SpeechRecognition||window.webkitSpeechRecognition;
+const helpMic='In Chrome controlla Impostazioni sito → Microfono e il permesso di Chrome in Android.';
+const useKeys='Tocca il campo e usa il microfono della tastiera.';
+function noteMic(msg){$('micNote').textContent=msg;$('micNote').hidden=!msg}
+function stopTracks(stream){stream?.getTracks().forEach(t=>t.stop())}
+function releaseProbe(){
+ const s=probe;probe=null;
+ if(s){cancelAnimationFrame(s.frame);stopTracks(s.stream);if(s.ac&&s.ac.state!=='closed')s.ac.close().catch(()=>{});noteMic('')}
+ $('micLevel').hidden=true;$('micLevel').value=0;
+ $('testMic').setAttribute('aria-pressed','false');
+ $('testMic').textContent='Prova microfono';
+}
+function failMic(msg,help=''){
+ halt();status(msg);noteMic(help);
+}
+$('testMic').onclick=async()=>{
+ if(probe){halt();status('Prova interrotta.');return}
+ halt();noteMic('');
+ const AC=window.AudioContext||window.webkitAudioContext;
+ if(!window.isSecureContext||!navigator.mediaDevices?.getUserMedia||!AC){
+  failMic('Prova audio non disponibile qui.','Apri il link HTTPS direttamente in Chrome.');return
+ }
+ const s=probe={};state('test');
+ $('testMic').setAttribute('aria-pressed','true');$('testMic').textContent='Ferma prova';
+ status('Consenti l’accesso al microfono.');
+ watch=setTimeout(()=>{if(probe===s)failMic('Nessuna risposta dal microfono.',helpMic)},20000);
  try{
- const r=rec=new R();r.lang='it-IT';r.continuous=false;r.interimResults=false;
- r.onstart=()=>{if(k===epoch){state('listen');status('Ti ascolto…')}};
- r.onresult=e=>{if(k!==epoch)return;const txt=e.results[0][0].transcript.trim();halt();if(txt)answer(txt);else status('Non ho sentito parole. Riprova.')};
- r.onerror=e=>{if(k!==epoch)return;halt();status(({'not-allowed':'Microfono non autorizzato. Scrivi oppure abilitalo nel browser.','audio-capture':'Microfono non disponibile. Puoi scrivere.',network:'Servizio vocale non raggiungibile. Puoi scrivere.','no-speech':'Nessuna voce rilevata. Riprova.'})[e.error]||'Ascolto non disponibile. Usa il testo.')};
- r.onend=()=>{if(k===epoch){halt();status('Ascolto terminato.')}};
- status('Richiesta di accesso al microfono…');
- watch=setTimeout(()=>{if(k===epoch&&!mode){halt();status('Il microfono non si è avviato. Puoi usare la tastiera.')}},15000);
- r.start()
- }catch{halt();status('Ascolto non disponibile. Puoi scrivere.')}
+  s.ac=new AC();
+  const running=s.ac.resume().then(()=>true,()=>false);
+  const stream=await navigator.mediaDevices.getUserMedia({audio:true});
+  if(probe!==s){stopTracks(stream);return}
+  s.stream=stream;
+  const track=stream.getAudioTracks()[0];
+  if(!track||track.readyState!=='live'){failMic('Microfono inattivo.','Controlla quale ingresso audio è collegato.');return}
+  track.onended=()=>{if(probe===s)failMic('Ingresso audio interrotto.','Riattiva il microfono e riprova.')};
+  if(!await running||s.ac.state!=='running'){if(probe===s)failMic('Analisi audio sospesa.','Riapri la pagina in Chrome.');return}
+  if(probe!==s)return;
+  const meter=s.ac.createAnalyser();meter.fftSize=2048;
+  s.source=s.ac.createMediaStreamSource(stream);s.source.connect(meter);
+  const buf=new Float32Array(meter.fftSize);
+  let count=0,hits=0,peak=0;
+  $('micLevel').hidden=false;
+  status('Parla per 5 secondi. Guarda la barra.');
+  noteMic('Solo livello audio locale · Nessuna registrazione o trascrizione.');
+  function sample(){
+   if(probe!==s)return;
+   meter.getFloatTimeDomainData(buf);
+   let sum=0;for(let i=0;i<buf.length;i++)sum+=buf[i]*buf[i];
+   const rms=Math.sqrt(sum/buf.length);
+   count++;peak=Math.max(peak,rms);
+   $('micLevel').value=Math.min(1,Math.sqrt(rms*6));
+   if(rms>.003&&++hits===3){status('Suono rilevato. Completo la prova…');warm=performance.now()+800}
+   s.frame=requestAnimationFrame(sample)
+  }
+  clearTimeout(watch);
+  watch=setTimeout(()=>{
+   if(probe!==s)return;
+   if(s.ac.state!=='running'||count<5){failMic('Misurazione incompleta. Riprova.');return}
+   if(track.muted){failMic('Ingresso disattivato.','Controlla il microfono di Android e gli auricolari.');return}
+   if(hits>=3){halt();status('Suono ricevuto. Tocca Ascolta e di’ «Sorridi».');noteMic('Prova conclusa · Microfono rilasciato.');return}
+   failMic(peak>0?'Segnale troppo debole o breve.':'Microfono aperto, nessun segnale.','Controlla il microfono di Android e gli auricolari. Riprova parlando vicino al dispositivo.')
+  },5000);
+  sample()
+ }catch(e){
+  if(probe!==s)return;
+  if(['NotAllowedError','SecurityError'].includes(e.name))failMic('Accesso al microfono negato.',helpMic);
+  else if(e.name==='NotFoundError')failMic('Nessun ingresso audio trovato.','Controlla il dispositivo audio collegato.');
+  else if(['NotReadableError','AbortError'].includes(e.name))failMic('Microfono occupato o non accessibile.','Chiudi eventuali chiamate o altre app che usano il microfono.');
+  else failMic('Prova non riuscita ('+e.name+').','Apri questa pagina direttamente in Chrome.')
+ }
+};
+// Use an already installed language pack only. No installation or model download.
+async function checkLocal(){
+ const R=speechAPI();
+ try{if(R?.available && 'processLocally' in R.prototype)localIT=(await R.available({langs:['it-IT'],processLocally:true}))==='available'}catch{localIT=false}
+}
+checkLocal();
+$('listen').onclick=()=>{
+ if(rec){halt();status('Ascolto fermo.');return}
+ halt();noteMic('');const R=speechAPI();
+ if(!R){failMic('Trascrizione assente in questo browser.','Apri il link in Chrome. '+useKeys);return}
+ const k=epoch;
+ let heard=false,partial='',active=false;
+ const timeout=(ms,fn)=>{clearTimeout(watch);watch=setTimeout(()=>{if(k===epoch)fn()},ms)};
+ function finishNoText(){
+  if(k!==epoch)return;
+  if(partial){
+   halt();$('msg').value=partial;status('Trascrizione parziale. Controlla il testo e premi la freccia.');return
+  }
+  failMic(heard?'Suono rilevato, trascrizione assente.':active?'Nessuna parola riconosciuta.':'Riconoscimento non avviato.','Tocca Prova microfono per controllare il segnale. '+useKeys)
+ }
+ try{
+  const r=rec=new R();r.lang='it-IT';r.continuous=false;r.interimResults=true;
+  const offline=localIT&&'processLocally' in r;
+  if(offline)r.processLocally=true;
+  function activeMic(text){
+   if(k!==epoch)return;
+   active=true;state('listen');status(text);timeout(16000,finishNoText)
+  }
+  r.onstart=()=>activeMic(offline?'Ascolto locale pronto. Parla ora.':'Ascolto pronto. Parla ora.');
+  r.onaudiostart=()=>activeMic('Ingresso audio attivo. Parla ora.');
+  r.onsoundstart=()=>{heard=true;activeMic('Suono rilevato…')};
+  r.onspeechstart=()=>{heard=true;activeMic('Voce rilevata…')};
+  r.onresult=e=>{
+   if(k!==epoch)return;
+   const results=Array.from(e.results);
+   const txt=results.map(x=>x[0]?.transcript||'').join(' ').trim();
+   if(!txt)return;
+   if(results.some(x=>x.isFinal===false)){partial=txt;heard=true;activeMic('«'+txt+'»');return}
+   halt();answer(txt)
+  };
+  r.onerror=e=>{
+   if(k!==epoch)return;
+   if(offline&&['language-not-supported','service-not-allowed'].includes(e.error)){localIT=false;failMic('Riconoscimento locale indisponibile.','Tocca di nuovo Ascolta per usare il servizio del browser.');return}
+   if(e.error==='no-speech'||partial){finishNoText();return}
+   const [msg,hint]=({
+    'not-allowed':['Microfono non autorizzato per l’ascolto.',helpMic],
+    'service-not-allowed':['Servizio di trascrizione bloccato.',useKeys],
+    'audio-capture':['Ingresso audio non disponibile.','Chiudi le altre app che usano il microfono e tocca Prova microfono.'],
+    'network':['Servizio di trascrizione non raggiungibile.',useKeys],
+    'language-not-supported':['Riconoscimento italiano non disponibile.',useKeys],
+    'aborted':['Ascolto interrotto.','Tocca Ascolta per riprovare.']
+   })[e.error]||['Riconoscimento non riuscito.',useKeys];
+   failMic(msg,hint)
+  };
+  r.onnomatch=r.onend=finishNoText;
+  r.onaudioend=()=>{if(k===epoch){status('Attendo la trascrizione…');timeout(6000,finishNoText)}};
+  status('Avvio dell’ascolto…');state('pending');timeout(12000,finishNoText);r.start()
+ }catch{failMic('Ascolto non disponibile.',useKeys)}
 };
 addEventListener('pagehide',halt);
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&!$('meet').hidden){halt();status('Voce e ascolto in pausa.')}});
