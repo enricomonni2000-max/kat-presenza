@@ -102,7 +102,8 @@ function path(pts,fill,line,width=1){g.beginPath();pts.forEach(([x,y],i)=>i?g.li
 const signPow=(x,p)=>Math.sign(x)*Math.pow(Math.abs(x),p);
 let aether=null;
 function createAether(canvas){
- const gl=canvas.getContext('webgl2',{alpha:true,antialias:true,premultipliedAlpha:false});if(!gl)throw Error('WebGL2 assente');
+ let gl=canvas.getContext('webgl2',{alpha:true,antialias:true,premultipliedAlpha:false}),soft=!gl,ctx=null;
+ if(soft){ctx=canvas.getContext('2d');if(!ctx)throw Error('Canvas assente');gl=new Proxy({getShaderParameter:()=>true,getProgramParameter:()=>true,getError:()=>0},{get:(o,k)=>o[k]??(()=>({}))})}
  const V=`#version 300 es
  precision highp float;layout(location=0) in vec3 p;layout(location=1) in vec3 n;layout(location=2) in vec3 col;layout(location=3) in vec2 mat;
  uniform vec4 view;uniform vec4 life;uniform vec2 pan;uniform float aspect;uniform vec2 expression;out vec3 N,P,C;out vec2 M;
@@ -160,20 +161,38 @@ function createAether(canvas){
  for(let k=0;k<3;k++){let r=1.36+k*.13; tube(u=>{let a=u*T;return[r*Math.cos(a),.33+r*Math.sin(a),-.92+.15*Math.sin(a*2+k)]},k===1?.027:.012,k===1?ice:gold,k===1?.20:.85,1,144)}
  const vao=gl.createVertexArray();gl.bindVertexArray(vao);const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(verts),gl.STATIC_DRAW);for(const [i,n,offset] of [[0,3,0],[1,3,3],[2,3,6],[3,2,9]]){gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,n,gl.FLOAT,false,44,offset*4)}
  const ib=gl.createBuffer();gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ib);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint32Array(indices),gl.STATIC_DRAW);
+ // Software projection uses the same actual indexed triangle mesh, sampled as luminous surfels.
+ const samples=[];if(soft){for(let i=0;i<verts.length;i+=33){const p=verts.slice(i,i+11);if(p.length===11){samples.push(p)}}}
+ function software(w,h,t,jaw,ms){
+  ctx.clearRect(0,0,w,h);let ca=Math.cos(state.yaw+.045*Math.sin(t*.7)),sa=Math.sin(state.yaw+.045*Math.sin(t*.7)),cb=Math.cos(state.pitch+.025*Math.sin(t)),sb=Math.sin(state.pitch+.025*Math.sin(t)),m=state.current,scale=h*1.425*state.zoom, img=ctx.createImageData(w,h),pixels=img.data,depth=new Float32Array(w*h);depth.fill(-Infinity);
+  for(let p of samples){let [x,y,z,nx,ny,nz,r,g,b,em,k]=p;
+   if(k>.5&&k<1.5){y+=Math.sin(t*1.35+x*2.7)*.035;z+=Math.sin(t*.9+y*2)*.035}
+   if(k>1.5&&k<2.5)y+=jaw*.055*Math.sign(y-.20)+(ms<warm?.045:0)*Math.pow(Math.abs(x)*5,2);
+   if(k>2.5){let v=Math.max(Math.pow(Math.max(0,Math.cos(t*1.35)),110),ms<wink&&x>0?1:0);y+=(.732+.045*(Math.abs(x)-.12)/.275-y)*v*.97}
+   let vx=x,vy=y-.15,vz=z,d=Math.hypot(vx,vy,vz)||1,rr=1.04+.10*Math.sin(y*8+x*5+t),q=Math.min(m,1);x+=(vx/d*rr-x)*q;y+=(vy/d*rr+.15-y)*q;z+=(vz/d*rr-z)*q;q=Math.max(0,m-1);let dr=Math.hypot(vx,vz)||1;x+=(1.34*vx/dr-x)*q;y+=(vy*.17+.15-y)*q;z+=(1.34*vz/dr-z)*q;
+   y+=.018*Math.sin(t*2.1);let xx=ca*x+sa*z,zz=-sa*x+ca*z,yy=cb*y-sb*zz;zz=sb*y+cb*zz;
+   let dep=5.5-zz,px=w/2+xx*scale/dep+state.px*w/2,py=h/2-yy*scale/dep-(state.py-.12)*h/2;
+   let nz2=sb*ny+cb*(-sa*nx+ca*nz),nx2=ca*nx+sa*nz,ny2=cb*ny-sb*(-sa*nx+ca*nz),dif=Math.abs(-.4*nx2+.53*ny2+.71*nz2),rim=Math.pow(1-Math.min(1,Math.abs(nz2)),2),light=.25+.7*dif;
+   let R=Math.min(255,255*(r*(light*(1-em)+em*1.2)+.32*rim)),G=Math.min(255,255*(g*(light*(1-em)+em*1.2)+.33*rim)),B=Math.min(255,255*(b*(light*(1-em)+em*1.2)+.55*rim));
+   let radius=Math.max(1,Math.min(4,Math.round(h*.0036*state.zoom*5.5/dep))),X=Math.round(px),Y=Math.round(py);
+   for(let dy=-radius;dy<=radius;dy++)for(let dx=-radius;dx<=radius;dx++){if(dx*dx+dy*dy>radius*radius)continue;let xx=X+dx,yy=Y+dy;if(xx<0||yy<0||xx>=w||yy>=h)continue;let j=yy*w+xx;if(zz<=depth[j])continue;depth[j]=zz;let i=j*4;pixels[i]=R;pixels[i+1]=G;pixels[i+2]=B;pixels[i+3]=255}
+  }
+  ctx.putImageData(img,0,0)
+ }
  const loc=Object.fromEntries(['view','life','pan','aspect','expression'].map(n=>[n,gl.getUniformLocation(pr,n)]));
  const state={yaw:0,pitch:0,zoom:1,px:0,py:0,morph:0,current:0,pulse:0,frames:0,paused:false};
- let touches=new Map(),start=null, last=0;
+ let touches=new Map(),start=null, last=0, previousTime=0;
  canvas.addEventListener('pointerdown',e=>{canvas.setPointerCapture(e.pointerId);touches.set(e.pointerId,[e.clientX,e.clientY]);start=[e.clientX,e.clientY];state.pulse=1});
  canvas.addEventListener('pointermove',e=>{if(!touches.has(e.pointerId))return;let a=touches.get(e.pointerId),dx=e.clientX-a[0],dy=e.clientY-a[1];if(touches.size===1){state.yaw+=dx*.009;state.pitch=Math.max(-1.25,Math.min(1.25,state.pitch+dy*.009))}else{let other=[...touches].find(([id])=>id!==e.pointerId)[1];let d0=Math.hypot(a[0]-other[0],a[1]-other[1]),d1=Math.hypot(e.clientX-other[0],e.clientY-other[1]);state.zoom=Math.max(.55,Math.min(2.2,state.zoom*d1/Math.max(1,d0)));state.px+=dx/canvas.clientWidth;state.py-=dy/canvas.clientHeight}touches.set(e.pointerId,[e.clientX,e.clientY])});
  const up=e=>{if(touches.size===1&&start&&Math.hypot(e.clientX-start[0],e.clientY-start[1])<8)warm=performance.now()+2400;touches.delete(e.pointerId)};canvas.addEventListener('pointerup',up);canvas.addEventListener('pointercancel',e=>touches.delete(e.pointerId));
  canvas.addEventListener('wheel',e=>{e.preventDefault();state.zoom=Math.max(.55,Math.min(2.2,state.zoom*Math.exp(-e.deltaY*.001)))},{passive:false});
- function frame(ms){if(state.paused)return;let w=canvas.clientWidth,h=canvas.clientHeight;if(!w||!h)return;let d=Math.min(devicePixelRatio||1,1.5,1100/Math.max(w,h));let W=Math.round(w*d),H=Math.round(h*d);if(canvas.width!==W||canvas.height!==H){canvas.width=W;canvas.height=H}
- const t=reduced.matches?0:ms*.001;state.current+=(state.morph-state.current)*.055;state.pulse*=.94;
- gl.viewport(0,0,W,H);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);gl.disable(gl.CULL_FACE);gl.useProgram(pr);gl.bindVertexArray(vao);
- let jaw=mode==='speak'?.3+.7*Math.abs(Math.sin(t*12)):0;gl.uniform4f(loc.view,state.yaw+.045*Math.sin(t*.7),state.pitch+.025*Math.sin(t),state.zoom,0);gl.uniform4f(loc.life,t,state.current,jaw,state.pulse+(mode==='listen'||mode==='test'?.5:0)+(ms<warm?.22:0));gl.uniform2f(loc.expression,ms<warm?1:0,ms<wink?1:0);gl.uniform2f(loc.pan,state.px,state.py-.12);gl.uniform1f(loc.aspect,W/H);gl.drawElements(gl.TRIANGLES,indices.length,gl.UNSIGNED_INT,0);state.frames++;last=gl.getError();
+ function frame(ms){if(state.paused)return;let w=canvas.clientWidth,h=canvas.clientHeight;if(!w||!h)return;let d=Math.min(devicePixelRatio||1,1.5,(soft?720:1100)/Math.max(w,h));let W=Math.round(w*d),H=Math.round(h*d);if(canvas.width!==W||canvas.height!==H){canvas.width=W;canvas.height=H}
+ const t=reduced.matches?0:ms*.001;let dt=Math.min(.25,Math.max(.016,(ms-previousTime)/1000));previousTime=ms;state.current+=(state.morph-state.current)*(1-Math.exp(-dt*3.4));state.pulse*=.94;
+ if(!soft){gl.viewport(0,0,W,H);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);gl.disable(gl.CULL_FACE);gl.useProgram(pr);gl.bindVertexArray(vao);}
+ let jaw=mode==='speak'?.3+.7*Math.abs(Math.sin(t*12)):0;if(soft){software(W,H,t,jaw,ms);state.frames++;return;}gl.uniform4f(loc.view,state.yaw+.045*Math.sin(t*.7),state.pitch+.025*Math.sin(t),state.zoom,0);gl.uniform4f(loc.life,t,state.current,jaw,state.pulse+(mode==='listen'||mode==='test'?.5:0)+(ms<warm?.22:0));gl.uniform2f(loc.expression,ms<warm?1:0,ms<wink?1:0);gl.uniform2f(loc.pan,state.px,state.py-.12);gl.uniform1f(loc.aspect,W/H);gl.drawElements(gl.TRIANGLES,indices.length,gl.UNSIGNED_INT,0);state.frames++;last=gl.getError();
  }
  function reset(){Object.assign(state,{yaw:0,pitch:0,zoom:1,px:0,py:0,morph:0,current:0,pulse:0})}
- return {frame,state,reset,stats:()=>({vertices:verts.length/11,triangles:indices.length/3,frames:state.frames,error:last,morph:state.current,view:[state.yaw,state.pitch,state.zoom,state.px,state.py]})}
+ return {frame,state,reset,backend:soft?'CPU / 3D':'WebGL2',stats:()=>({backend:soft?'CPU / 3D':'WebGL2',vertices:verts.length/11,triangles:indices.length/3,frames:state.frames,error:last,morph:state.current,view:[state.yaw,state.pitch,state.zoom,state.px,state.py]})}
 }
 
 try{aether=createAether($('aether'));$('portrait').hidden=true;$('aether').hidden=false;$('morphControls').hidden=false;
